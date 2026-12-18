@@ -8,10 +8,12 @@ import threading
 import tempfile
 import socket
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-JAR = ROOT / "target" / "devdoctor-mcp-0.1.0-SNAPSHOT.jar"
+VERSION = ET.parse(ROOT / "pom.xml").getroot().findtext("{*}version")
+JAR = ROOT / "target" / f"devdoctor-mcp-{VERSION}.jar"
 EXPECTED = {
     "check_environment", "detect_project", "check_dependencies", "check_ports",
     "analyze_logs", "check_configuration", "check_connectivity", "diagnose_project",

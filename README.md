@@ -34,7 +34,7 @@ On Windows, run the following from the repository root.
 .\mvnw.cmd verify
 ```
 
-The build generates an executable JAR at `target/devdoctor-mcp-0.1.0-SNAPSHOT.jar`.
+The build generates an executable JAR at `target/devdoctor-mcp-0.1.0.jar`.
 
 ### 2. Connect an MCP client
 
@@ -45,7 +45,7 @@ Configure the client to launch the JAR using the STDIO transport. For clients th
   "mcpServers": {
     "devdoctor": {
       "command": "java",
-      "args": ["-jar", "/absolute/path/to/devdoctor-mcp/target/devdoctor-mcp-0.1.0-SNAPSHOT.jar"],
+      "args": ["-jar", "/absolute/path/to/devdoctor-mcp/target/devdoctor-mcp-0.1.0.jar"],
       "env": {
         "DEVDOC_WORKSPACE": "/absolute/path/to/your/project"
       }

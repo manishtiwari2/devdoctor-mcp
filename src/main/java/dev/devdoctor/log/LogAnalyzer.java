@@ -11,13 +11,13 @@ public class LogAnalyzer {
     private record Rule(String id, Pattern pattern, String severity, String confidence, String rootCause) { }
     // Ordered and deterministic. A log signature is evidence of an observed failure, not proof of the underlying cause.
     private static final List<Rule> RULES = List.of(
-        new Rule("JAVA_VERSION_MISMATCH", Pattern.compile("UnsupportedClassVersionError|class file version .* newer", Pattern.CASE_INSENSITIVE), "HIGH", "HIGH", "The runtime rejected bytecode compiled for a newer Java release"),
+        new Rule("JAVA_VERSION_MISMATCH", Pattern.compile("UnsupportedClassVersionError|class file version .{0,512} newer", Pattern.CASE_INSENSITIVE), "HIGH", "HIGH", "The runtime rejected bytecode compiled for a newer Java release"),
         new Rule("MISSING_DEPENDENCY", Pattern.compile("ClassNotFoundException|NoClassDefFoundError"), "HIGH", "HIGH", "A required class is absent from the runtime classpath; the missing artifact or packaging cause is not yet confirmed"),
         new Rule("MEMORY_EXHAUSTION", Pattern.compile("OutOfMemoryError"), "HIGH", "HIGH", "The JVM reported exhaustion of an available memory pool"),
         new Rule("PORT_BIND_FAILURE", Pattern.compile("Address already in use|BindException", Pattern.CASE_INSENSITIVE), "HIGH", "MEDIUM", "The process failed to bind an address or port; another listener is a probable but not yet independently verified cause"),
         new Rule("CONNECTION_REFUSED", Pattern.compile("Connection refused", Pattern.CASE_INSENSITIVE), "MEDIUM", "LOW", "A connection attempt was refused; target service availability and address remain unverified"),
         new Rule("SPRING_BEAN_CREATION", Pattern.compile("BeanCreationException|Error creating bean", Pattern.CASE_INSENSITIVE), "HIGH", "MEDIUM", "Spring failed while creating or wiring a bean; inspect the deepest nested cause"),
-        new Rule("DATABASE_CONNECTION", Pattern.compile("Communications link failure|could not connect to server|database.*connection", Pattern.CASE_INSENSITIVE), "HIGH", "LOW", "Logs indicate a database connection problem; credentials, network, service state, and configuration are not distinguished by this signature"),
+        new Rule("DATABASE_CONNECTION", Pattern.compile("Communications link failure|could not connect to server|database.{0,512}connection", Pattern.CASE_INSENSITIVE), "HIGH", "LOW", "Logs indicate a database connection problem; credentials, network, service state, and configuration are not distinguished by this signature"),
         new Rule("MAVEN_BUILD_FAILURE", Pattern.compile("BUILD FAILURE|Failed to execute goal", Pattern.CASE_INSENSITIVE), "MEDIUM", "LOW", "Maven reported a build failure; this summary line alone does not establish the root cause")
     );
 
@@ -47,7 +47,12 @@ public class LogAnalyzer {
 
     private static Optional<String> deepestCause(String log) {
         String result = null;
-        for (String line : log.split("\\R")) if (line.stripLeading().startsWith("Caused by:")) result = line.trim();
+        for (String line : log.split("\\R")) {
+            if (line.stripLeading().startsWith("Caused by:")) {
+                String trimmed = line.trim();
+                result = trimmed.substring(0, Math.min(trimmed.length(), 1000));
+            }
+        }
         return Optional.ofNullable(result);
     }
 }

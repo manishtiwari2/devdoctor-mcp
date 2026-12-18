@@ -68,6 +68,21 @@ class ProjectAnalyzerTest {
         assertFalse(findings.toString().contains("root:"));
     }
 
+    @Test void boundsPropertyExpansionAndRedactsSecretPropertyReferences() throws Exception {
+        write("pom.xml", """
+                <project><properties><db.password>synthetic-secret</db.password>
+                <expanding>${expanding}${expanding}${expanding}${expanding}</expanding></properties>
+                <dependencies>
+                <dependency><groupId>x</groupId><artifactId>y</artifactId><version>${db.password}</version></dependency>
+                <dependency><groupId>x</groupId><artifactId>z</artifactId><version>${expanding}</version></dependency>
+                </dependencies></project>
+                """);
+        var result = analyzer().dependencies("");
+        assertFalse(result.toString().contains("synthetic-secret"));
+        assertTrue(result.get("unresolvedVersionExpressions").toString().contains("${expanding}"));
+        assertTrue(result.toString().length() < 5000);
+    }
+
     @Test void reportsYamlTabsAndAcceptsAWellFormedPomWithoutFalseFinding() throws Exception {
         write("pom.xml", "<project><properties><java.version>17</java.version></properties></project>");
         write("src/main/resources/application.yaml", "spring:\n\tapplication:\n    name: demo\n");

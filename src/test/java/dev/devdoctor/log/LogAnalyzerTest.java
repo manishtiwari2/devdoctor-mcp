@@ -14,4 +14,8 @@ class LogAnalyzerTest {
    assertFalse(reports.getFirst().evidence().toString().contains("sensitive-value-"));
    assertTrue(reports.getFirst().evidence().toString().contains("[REDACTED]"));
  }
+ @Test void boundsLongDiagnosticEvidence() {
+   var reports = new LogAnalyzer().analyze("ClassNotFoundException\nCaused by: " + "x".repeat(100_000));
+   assertTrue(reports.getFirst().evidence().get("deepestCausedByLine").toString().length() <= 1000);
+ }
 }

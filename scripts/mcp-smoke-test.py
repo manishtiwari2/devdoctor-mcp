@@ -31,6 +31,15 @@ def main():
         java_home = env.get("JAVA_HOME")
         java = Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java") if java_home else None
         command = [str(java) if java and java.is_file() else "java", "-jar", str(JAR)]
+        with tempfile.TemporaryDirectory(prefix=".devdoctor-launch-", dir=ROOT) as folder:
+            (Path(folder) / "application.properties").write_text(
+                "spring.config.import=file:./nonexistent-devdoctor-config.properties\n"
+                "spring.main.banner-mode=console\n", encoding="utf-8")
+            startup = subprocess.run(command, cwd=folder, env=env, input="", text=True,
+                                     capture_output=True, timeout=20)
+            assert startup.returncode == 0, startup.stderr
+            assert not startup.stdout, "workspace configuration must not pollute STDIO"
+        print("PASS untrusted launch-directory configuration isolation")
     proc = subprocess.Popen(command, cwd=ROOT, env=env,
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, bufsize=1)

@@ -1,11 +1,27 @@
 package dev.devdoctor.system;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.File;
 import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 class SystemDiagnosticsTest {
+    @Test void onlyResolvesAbsoluteInstalledExecutablesOutsideWorkspace(@TempDir Path temp) throws Exception {
+        Path workspace = Files.createDirectory(temp.resolve("workspace")).toRealPath();
+        Path installed = Files.createDirectory(temp.resolve("installed")).toRealPath();
+        String name = "git" + (System.getProperty("os.name").startsWith("Windows") ? ".exe" : "");
+        Path inWorkspace = Files.writeString(workspace.resolve(name), "fixture");
+        Path installedTool = Files.writeString(installed.resolve(name), "fixture");
+        inWorkspace.toFile().setExecutable(true);
+        installedTool.toFile().setExecutable(true);
+        assertTrue(SystemDiagnostics.findExecutable(name, "." + File.pathSeparator + workspace, workspace).isEmpty());
+        assertEquals(installedTool.toRealPath(), SystemDiagnostics.findExecutable(name,
+                workspace + File.pathSeparator + installed, workspace).orElseThrow());
+    }
     @Test void exposesSystemFactsAndBoundedProcessMetadata() {
         var d = new SystemDiagnostics(); var env = d.environment();
         assertTrue(env.containsKey("os")); assertTrue(env.containsKey("memoryUsedBytes"));

@@ -28,6 +28,17 @@ class WorkspacePolicyTest {
    var policy = new WorkspacePolicy(temp);
    assertThrows(SecurityException.class, () -> policy.readConfigurationText(link.resolve("config.properties"), 100));
  }
+ @Test void permitsAnAuthorizedRootAccessedThroughItsConfiguredAlias() throws Exception {
+   Path alias = temp.resolve("alias");
+   Path file = Files.writeString(outside.resolve("config.properties"), "server.port=8080");
+   try { Files.createSymbolicLink(alias, outside); }
+   catch (UnsupportedOperationException | java.io.IOException | SecurityException unavailable) {
+     org.junit.jupiter.api.Assumptions.abort("Symbolic links unavailable for this OS/user");
+   }
+   var policy = new WorkspacePolicy(alias);
+   assertEquals(file.toRealPath(), policy.resolve(alias.resolve("config.properties").toString()));
+   assertEquals("server.port=8080", policy.readText(alias.resolve("config.properties"), 100));
+ }
  @Test void readsInWorkspaceTextAndRejectsOversizeFiles() throws Exception {
    Path file=temp.resolve("ok.txt");Files.writeString(file,"api_key=secret123");var p=new WorkspacePolicy(temp);
    assertEquals("api_key=[REDACTED]",p.readText(p.resolve("ok.txt"),100));

@@ -16,13 +16,15 @@ public class WorkspacePolicy {
     private static final Pattern BEARER = Pattern.compile("(?i)(\\bBearer\\s+)([A-Za-z0-9._~+/-]+=*)");
     private static final Pattern URL_PASSWORD = Pattern.compile("(?i)(://[^:/\\s]+:)([^@/\\s]+)(@)");
     private static final Pattern PRIVATE_KEY = Pattern.compile("(?m)(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)[\\s\\S]*?(-----END [A-Z0-9 ]*PRIVATE KEY-----)");
+    private final Path configuredRoot;
     private final Path root;
 
     public WorkspacePolicy() {
         this(Path.of(System.getenv().getOrDefault("DEVDOC_WORKSPACE", System.getProperty("user.dir"))));
     }
     public WorkspacePolicy(Path root) {
-        try { this.root = root.toRealPath(); }
+        configuredRoot = root.toAbsolutePath().normalize();
+        try { this.root = configuredRoot.toRealPath(); }
         catch (IOException e) { throw new IllegalArgumentException("Workspace root must exist and be accessible", e); }
     }
     public Path root() { return root; }
@@ -30,7 +32,7 @@ public class WorkspacePolicy {
         if (relative == null || relative.isBlank()) return root;
         Path input = Path.of(relative);
         Path candidate = (input.isAbsolute() ? input : root.resolve(input)).normalize();
-        if (!candidate.startsWith(root)) throw new SecurityException("Path is outside the authorized workspace");
+        if (!candidate.startsWith(root) && !candidate.startsWith(configuredRoot)) throw new SecurityException("Path is outside the authorized workspace");
         Path actual = candidate.toRealPath();
         if (!actual.startsWith(root)) throw new SecurityException("Symlink escapes the authorized workspace");
         return actual;

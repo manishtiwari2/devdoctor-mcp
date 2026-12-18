@@ -1,0 +1,2 @@
+# Diagnostic samples
+The folders provide illustrative fixture input, not a guarantee each individual file type is currently diagnosed. Supported checks: Maven target newer than current JVM, log patterns, malformed/incomplete pom marker, project recognition, and simple configuration patterns. Port sample triggers a conflict only when port 8080 is actually occupied on the host. Several requested cases (full Maven mediation/dependency conflict, datasource health, YAML parser correctness) are not yet implemented and must not be reported as supported.

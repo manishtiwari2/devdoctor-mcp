@@ -25,7 +25,8 @@ def main():
     env = os.environ.copy()
     env["DEVDOC_WORKSPACE"] = str(ROOT)
     if os.environ.get("DEVDOC_SMOKE_DOCKER") == "1":
-        command = ["docker", "run", "--rm", "-i", "-v", f"{ROOT}:/workspace", "-e", "DEVDOC_WORKSPACE=/workspace", "devdoctor-mcp:ci"]
+        # The corroboration test opens a host loopback listener, so the Linux CI container shares that network.
+        command = ["docker", "run", "--rm", "-i", "--network", "host", "-v", f"{ROOT}:/workspace", "-e", "DEVDOC_WORKSPACE=/workspace", "devdoctor-mcp:ci"]
     else:
         java_home = env.get("JAVA_HOME")
         java = Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java") if java_home else None

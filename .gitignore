@@ -1,0 +1,15 @@
+target/
+*.log
+!examples/broken/missing-dependency/error.log
+!examples/broken/database-failure/error.log
+.idea/
+.vscode/
+.DS_Store
+*.iml
+.env
+
+.m2/
+.tools/
+__pycache__/
+.pytest_cache/
+.coverage

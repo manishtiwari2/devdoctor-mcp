@@ -17,6 +17,7 @@ import org.xml.sax.helpers.DefaultHandler;
 
 @Service
 public class ProjectAnalyzer {
+    private static final int MAX_EXPANDED_VERSION_LENGTH = 4096;
     private final WorkspacePolicy policy;
     public ProjectAnalyzer(WorkspacePolicy policy) { this.policy = policy; }
 
@@ -87,10 +88,11 @@ public class ProjectAnalyzer {
             String group = childText(e, "groupId"), artifact = childText(e, "artifactId"), version = childText(e, "version");
             if (group == null || artifact == null) continue;
             String resolvedVersion = version == null ? null : resolveProperties(version, properties);
-            if (resolvedVersion != null && resolvedVersion.contains("${")) unresolved.add(group + ":" + artifact + ":" + resolvedVersion);
+            boolean unresolvedVersion = resolvedVersion != null && (resolvedVersion.contains("${") || resolvedVersion.contains("[REDACTED]") || resolvedVersion.equals("<version exceeds inspection limit>"));
+            if (unresolvedVersion) unresolved.add(group + ":" + artifact + ":" + resolvedVersion);
             String coordinate = group + ":" + artifact + ":" + Objects.toString(resolvedVersion, "<managed-or-unspecified>");
             deps.add(coordinate);
-            if (resolvedVersion != null && !resolvedVersion.contains("${")) versions.computeIfAbsent(group + ":" + artifact, k -> new TreeSet<>()).add(resolvedVersion);
+            if (resolvedVersion != null && !unresolvedVersion) versions.computeIfAbsent(group + ":" + artifact, k -> new TreeSet<>()).add(resolvedVersion);
         }
         List<String> duplicates = versions.entrySet().stream().filter(e -> e.getValue().size() > 1).map(e -> e.getKey() + " versions=" + e.getValue()).toList();
         return Map.of("supported", true, "dependencyCount", deps.size(), "declaredDependencies", deps, "duplicateArtifactVersions", duplicates, "unresolvedVersionExpressions", unresolved,
@@ -119,11 +121,15 @@ public class ProjectAnalyzer {
         NodeList children = containers.item(0).getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
             Node child = children.item(i);
-            if (child instanceof Element element) values.put(element.getTagName(), element.getTextContent().trim());
+            if (child instanceof Element element) {
+                String name = element.getTagName();
+                values.put(name, WorkspacePolicy.isSensitiveKey(name) ? "[REDACTED]" : element.getTextContent().trim());
+            }
         }
         return values;
     }
     private static String resolveProperties(String value, Map<String,String> properties) {
+        if (value.length() > MAX_EXPANDED_VERSION_LENGTH) return "<version exceeds inspection limit>";
         String result = value;
         Pattern ref = Pattern.compile("\\$\\{([^}]+)}");
         for (int i = 0; i < 10; i++) {
@@ -132,8 +138,10 @@ public class ProjectAnalyzer {
                 String replacement = properties.get(matcher.group(1));
                 if (replacement == null) replacement = matcher.group(); else replaced = true;
                 matcher.appendReplacement(buffer, Matcher.quoteReplacement(replacement));
+                if (buffer.length() > MAX_EXPANDED_VERSION_LENGTH) return value;
             }
             matcher.appendTail(buffer); result = buffer.toString();
+            if (result.length() > MAX_EXPANDED_VERSION_LENGTH) return value;
             if (!replaced) break;
         }
         return result;

@@ -60,4 +60,11 @@ class WorkspacePolicyTest {
    for(String secret:java.util.List.of("json-pass","key-value","yaml-pass","abc.def.ghi","url-pass","private-material")) assertFalse(redacted.contains(secret),secret);
    assertTrue(redacted.contains("[REDACTED]"));
  }
+ @Test void redactsEscapedQuotesAndIncompleteQuotedValues() {
+   String raw = "password=\"fake\\\"sensitive-tail\"\nsecret='unfinished-sensitive\n";
+   String redacted = WorkspacePolicy.redact(raw);
+   assertFalse(redacted.contains("sensitive-tail"));
+   assertFalse(redacted.contains("unfinished-sensitive"));
+   assertTrue(redacted.contains("[REDACTED]"));
+ }
 }

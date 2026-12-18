@@ -51,12 +51,12 @@ public class StdioMcpServer {
         };
         if (!required.isEmpty()) schema.put("required", required);
         Map<String,Object> outputSchema=Map.of("type","object");
-        builder.toolCall(McpSchema.Tool.builder(name).description(description).inputSchema(schema).outputSchema(outputSchema).build(),(exchange,request)->{
+        builder.toolCall(McpSchema.Tool.builder(name,schema).description(description).outputSchema(outputSchema).build(),(exchange,request)->{
             try { Object result=handler.call(request.arguments()==null?Map.of():request.arguments());
-                return McpSchema.CallToolResult.builder().content(List.of(new McpSchema.TextContent(McpJsonDefaults.getMapper().writeValueAsString(result))))
+                return McpSchema.CallToolResult.builder().content(List.of(McpSchema.TextContent.builder(McpJsonDefaults.getMapper().writeValueAsString(result)).build()))
                         .structuredContent(result).build();
             } catch (Exception e) {
-                return McpSchema.CallToolResult.builder().isError(true).content(List.of(new McpSchema.TextContent("Diagnostic failed: "+WorkspacePolicy.redact(Objects.toString(e.getMessage(),"invalid input"))))).build();
+                return McpSchema.CallToolResult.builder().isError(true).content(List.of(McpSchema.TextContent.builder("Diagnostic failed: "+WorkspacePolicy.redact(Objects.toString(e.getMessage(),"invalid input"))).build())).build();
             }
         });
     }

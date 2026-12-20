@@ -11,6 +11,23 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', cache: maven }
-      - run: ./mvnw --batch-mode verify
-      - uses: softprops/action-gh-release@v3
-        with: { files: target/devdoctor-mcp-*.jar }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.x' }
+      - name: Verify tag matches Maven version
+        run: |
+          version=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("pom.xml").getroot().findtext("{*}version"))')
+          test "$GITHUB_REF_NAME" = "v$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: ./mvnw --batch-mode clean verify
+      - run: python3 scripts/mcp-smoke-test.py
+      - name: Generate artifact checksum
+        working-directory: target
+        run: sha256sum "devdoctor-mcp-$VERSION.jar" > "devdoctor-mcp-$VERSION.jar.sha256"
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "target/devdoctor-mcp-$VERSION.jar" \
+            "target/devdoctor-mcp-$VERSION.jar.sha256" \
+            --verify-tag --title "DevDoctor MCP $GITHUB_REF_NAME" --generate-notes

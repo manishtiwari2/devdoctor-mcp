@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
+- Added a release download quickstart, troubleshooting guide, issue templates and a compiler lint check.
 - Fixed workspace reads through escaping directory symlinks, bounded bytes during reads, and redacted logs before excerpting them.
 - Fixed missing-variable checks for secret-related configuration keys, optional defaults, and commented-out properties.
 - Made structured tool results JSON objects for MCP 2025-11-25 compatibility and enabled clean STDIO shutdown on client disconnect.

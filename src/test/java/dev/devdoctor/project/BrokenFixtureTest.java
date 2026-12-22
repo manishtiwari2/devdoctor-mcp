@@ -26,6 +26,7 @@ class BrokenFixtureTest {
         if (anyAbsent) assertTrue(has("missing-env", "MISSING_ENVIRONMENT_VARIABLE"));
         else assertFalse(has("missing-env", "MISSING_ENVIRONMENT_VARIABLE"));
     }
+    @SuppressWarnings("try") // the socket only holds the port open
     @Test void detectsPortConflictFixtureUsingObservedBindState() throws Exception {
         try (var occupied = new java.net.ServerSocket(8080)) {
             assertTrue(has("port-conflict", "PORT_CONFLICT"));

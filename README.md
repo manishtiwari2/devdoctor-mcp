@@ -1,81 +1,58 @@
 # DevDoctor MCP
 
-[![CI](https://github.com/manishtiwari2/devdoctor-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manishtiwari2/devdoctor-mcp/actions/workflows/ci.yml) · [Apache 2.0](LICENSE)
+**Ask your coding assistant why your Java project fails, and get an answer backed by evidence.**
 
-**Evidence-based development diagnostics for MCP-enabled coding assistants.**
+[![CI](https://github.com/manishtiwari2/devdoctor-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/manishtiwari2/devdoctor-mcp/actions/workflows/ci.yml) [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE) ![Java 21](https://img.shields.io/badge/java-21-orange.svg)
 
-DevDoctor MCP is a local diagnostic server that helps developers investigate build failures, runtime problems, dependency conflicts, and configuration errors. It collects observable evidence from the development environment and returns structured findings with severity, confidence, recommended actions, and verification steps.
+DevDoctor is a local [MCP](https://modelcontextprotocol.io) server for Java and Maven projects. It checks build, configuration, log and port problems. It reads your project but never builds, runs or changes it.
 
-Built with Java 21, Spring Boot, and the official Model Context Protocol (MCP) Java SDK. The current MVP focuses on Java and Maven projects.
+<!--
+Demo: record a 15-30 second GIF and save it as docs/assets/demo.gif.
+1. Open examples/broken/java-mismatch in your MCP client with DevDoctor connected.
+2. Ask: "Diagnose this project and show the evidence."
+3. Record until the JAVA_VERSION_MISMATCH finding appears (ScreenToGif, Kap or Peek).
+4. Replace this comment with: ![DevDoctor finding a Java version mismatch](docs/assets/demo.gif)
+-->
 
-## Features
+## Install
 
-- **Environment inspection** — report JVM, operating system, memory, disk, available development tools, and bounded process metadata.
-- **Project diagnostics** — detect project types, inspect declared Maven dependencies, identify Java version mismatches, and flag configuration problems.
-- **Log analysis** — recognize common Java, Spring, and Maven error signatures, extract causal evidence, and redact sensitive values.
-- **Network diagnostics** — check local TCP port availability and loopback service connectivity.
-- **Evidence-backed recommendations** — correlate independent observations and return actionable fixes with explicit confidence levels.
-
-## Quick start
-
-### 1. Build from source
-
-Install a Java 21 JDK and the GitHub CLI (`gh`). The included Maven Wrapper downloads Maven 3.9.9.
+You need a [Java 21 JDK](https://adoptium.net/temurin/releases/?version=21) or newer. Check with `java -version`.
 
 ```bash
-gh repo clone manishtiwari2/devdoctor-mcp
-cd devdoctor-mcp
-./mvnw verify
+curl -fLo "$HOME/devdoctor-mcp-0.1.0.jar" https://github.com/manishtiwari2/devdoctor-mcp/releases/download/v0.1.0/devdoctor-mcp-0.1.0.jar
 ```
 
-On Windows, run the following from the repository root.
+In Windows PowerShell, type `curl.exe` instead of `curl`.
 
-```powershell
-.\mvnw.cmd verify
+## Quickstart
+
+**1. Connect your client.** For Claude Code, run this in the project you want to diagnose:
+
+```bash
+claude mcp add devdoctor -- java -jar "$HOME/devdoctor-mcp-0.1.0.jar"
 ```
 
-The build generates an executable JAR at `target/devdoctor-mcp-0.1.0.jar`.
-
-### 2. Connect an MCP client
-
-Configure the client to launch the JAR using the STDIO transport. For clients that support the `mcpServers` configuration format, use the following example.
+For other clients that use the `mcpServers` format:
 
 ```json
 {
   "mcpServers": {
     "devdoctor": {
       "command": "java",
-      "args": ["-jar", "/absolute/path/to/devdoctor-mcp/target/devdoctor-mcp-0.1.0.jar"],
-      "env": {
-        "DEVDOC_WORKSPACE": "/absolute/path/to/your/project"
-      }
+      "args": ["-jar", "/absolute/path/to/devdoctor-mcp-0.1.0.jar"],
+      "env": { "DEVDOC_WORKSPACE": "/absolute/path/to/your/project" }
     }
   }
 }
 ```
 
-Replace the example paths with absolute paths on your machine. On Windows, JSON paths can use forward slashes, such as `C:/projects/my-app`. `DEVDOC_WORKSPACE` defines the authorized project root and defaults to the server's working directory.
+Use absolute paths. On Windows, write them with forward slashes, such as `C:/projects/my-app`.
 
-The server communicates over standard input and output, with application logging directed to standard error. The MCP client manages the server process and discovers its tools automatically.
+**2. Ask your assistant:**
 
-### 3. Run your first diagnosis
+> Diagnose this project and explain the evidence behind each issue.
 
-Ask your coding assistant to **diagnose this project and explain the evidence behind each reported issue**. It can invoke `diagnose_project` to aggregate project detection, configuration findings, dependency declarations, and optional supplied logs.
-
-## Example diagnostic
-
-The repository includes intentionally broken projects for demonstrating supported diagnostics. Set `DEVDOC_WORKSPACE` to the cloned repository and call `check_configuration` with the Java version mismatch fixture.
-
-```json
-{
-  "name": "check_configuration",
-  "arguments": {
-    "path": "examples/broken/java-mismatch"
-  }
-}
-```
-
-Selected fields from an actual response generated on Java 21 are shown below.
+**3. Read the result.** For a project that targets a newer Java than you run, `check_configuration` returns:
 
 ```json
 {
@@ -101,7 +78,29 @@ Selected fields from an actual response generated on Java 21 are shown below.
 }
 ```
 
-The response identifies the observed mismatch and provides a concrete way to verify the fix. Explore the other [diagnostic fixtures](examples/README.md) for configuration, dependency, log, and port scenarios.
+The response identifies the observed mismatch and provides a concrete way to verify the fix. No broken project at hand? Clone this repository and try the [sample projects](examples/README.md).
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `UnsupportedClassVersionError` | Your client starts an old Java. Install Java 21 and use the full path to its `java` as `command`. |
+| `Unable to access jarfile` | The JAR path is wrong or relative. Use the absolute path. |
+| Server stops at start with `UnsatisfiedDependencyException` for `workspacePolicy` | `DEVDOC_WORKSPACE` points to a folder that does not exist. Fix the path. |
+| `Path is outside the authorized workspace` | Set `DEVDOC_WORKSPACE` to a folder that contains the project. |
+| `java -jar` shows nothing and waits | This is normal. The server waits for an MCP client on standard input. |
+| `./mvnw` fails to run the build | Set `JAVA_HOME` to a Java 21 JDK. The first run needs internet to download Maven. On Linux, install `curl` or `wget`, and `unzip`. |
+| `python3` not found on Windows | Use `python scripts/mcp-smoke-test.py`. |
+| Docker container exits or cannot connect | Start Docker, and keep the `-i` flag. |
+
+## Settings
+
+Both settings are optional environment variables. DevDoctor does not read `.env` files.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DEVDOC_WORKSPACE` | Server's working folder | The only folder DevDoctor may read |
+| `DEVDOC_MCP_STDIO` | `true` | Set to `false` to start without the MCP server (for development) |
 
 ## Available MCP tools
 
@@ -120,29 +119,28 @@ The response identifies the observed mismatch and provides a concrete way to ver
 
 Project paths default to the authorized workspace root. Successful calls return JSON structured content and equivalent JSON text content. See the [tool contract](ARCHITECTURE.md#tool-contract) for detailed behavior and limitations.
 
+## Build from source
+
+You need Git and a Java 21 JDK. The Maven Wrapper downloads Maven for you.
+
+```bash
+git clone https://github.com/manishtiwari2/devdoctor-mcp.git
+cd devdoctor-mcp
+./mvnw verify
+```
+
+On Windows PowerShell, run `.\mvnw.cmd verify`. The JAR is written to `target/devdoctor-mcp-0.1.0.jar`.
+
 ## Run with Docker
 
-Build the executable JAR first, then build the image.
+Build from source first, then build the image.
 
 ```bash
 docker build -t devdoctor-mcp:local .
 docker run --rm -i -v "/absolute/path/to/your/project:/workspace:ro" devdoctor-mcp:local
 ```
 
-An MCP client can launch the container using the same `docker run` arguments. The container inspects the mounted project and container-visible environment and network resources. Use `-i` to preserve the STDIO transport.
-
-## Development and verification
-
-Run the full unit test, coverage, and packaging checks, followed by the black-box MCP protocol smoke test. Python 3 is required for the smoke test.
-
-```bash
-./mvnw clean verify
-python3 scripts/mcp-smoke-test.py
-```
-
-GitHub Actions verifies Java 21 builds and MCP tool behavior on Ubuntu, Windows, and macOS. A dedicated Linux job builds the Docker image and exercises the server inside it.
-
-The current development milestone has **42 passing unit tests**, **85.51% measured line coverage**, and passing protocol smoke checks for all ten MCP tools. See [verification results](PROGRESS.md) and [CI runs](https://github.com/manishtiwari2/devdoctor-mcp/actions/workflows/ci.yml).
+An MCP client can launch the container with the same `docker run` arguments. The container sees only the mounted project and its own system and network.
 
 ## Security and project scope
 

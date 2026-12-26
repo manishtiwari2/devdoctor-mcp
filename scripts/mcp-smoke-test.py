@@ -118,15 +118,26 @@ def main():
             assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
             print(f"PASS tool call {name}")
 
-        rejected = request("tools/call", {"name": "detect_project", "arguments": {"path": "../outside"}})
-        assert rejected.get("isError") is True, "path traversal should be rejected"
-        print("PASS workspace traversal rejection")
-        denied = request("tools/call", {"name": "check_connectivity", "arguments": {"host": "example.com", "port": 443}})
-        assert denied.get("isError") is True, "non-loopback probe should be rejected"
-        print("PASS non-loopback connectivity rejection")
-        invalid = request("tools/call", {"name": "check_ports", "arguments": {"ports": [12.7]}})
-        assert invalid.get("isError") is True, "fractional port should be rejected"
-        print("PASS invalid port rejection")
+        failures = [
+            ("detect_project", {"path": "../outside"}, "WORKSPACE_DENIED"),
+            ("check_connectivity", {"host": "example.com", "port": 443}, "CONNECTIVITY_DENIED"),
+            ("check_ports", {"ports": [12.7]}, "INVALID_ARGUMENT"),
+            ("check_ports", {"ports": [65536]}, "INVALID_ARGUMENT"),
+            ("analyze_logs", {"log": "x" * 1_000_001}, "INVALID_ARGUMENT"),
+            ("check_ports", {"ports": "secret-marker"}, "INVALID_ARGUMENT"),
+            ("check_ports", {}, "INVALID_ARGUMENT"),
+            ("detect_project", {"extra": "secret-marker"}, "INVALID_ARGUMENT"),
+            ("detect_project", {"path": "missing-secret-marker"}, "DIAGNOSTIC_FAILED"),
+        ]
+        for name, arguments, code in failures:
+            result = request("tools/call", {"name": name, "arguments": arguments})
+            assert result.get("isError") is True, f"{name} should reject invalid input"
+            error = result["structuredContent"]["error"]
+            assert error["code"] == code, error
+            assert 0 < len(error["message"]) < 200
+            assert result["content"][0]["text"] == "Diagnostic failed: " + error["message"]
+            assert all(value not in json.dumps(result) for value in (str(ROOT), "../outside", "secret-marker"))
+            print(f"PASS {name} {code}")
 
         # Cross-check independent project config + loopback bind + startup-log evidence.
         with socket.socket() as listener, tempfile.TemporaryDirectory(prefix=".devdoctor-smoke-", dir=ROOT) as folder:

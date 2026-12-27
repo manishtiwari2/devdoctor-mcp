@@ -24,7 +24,8 @@ public class StdioMcpServer {
     }
     public void run() {
         var transport = new StdioServerTransportProvider(McpJsonDefaults.getMapper());
-        var builder = McpServer.sync(transport).serverInfo("devdoctor-mcp","0.1.0").capabilities(McpSchema.ServerCapabilities.builder().tools(true).build());
+        // Run the SDK schema check in register so failures use the same envelope as handler errors.
+        var builder = McpServer.sync(transport).validateToolInputs(false).serverInfo("devdoctor-mcp","0.1.0").capabilities(McpSchema.ServerCapabilities.builder().tools(true).build());
         register(builder,"check_environment","Inspect OS, JVM, memory, disk, Maven and Git availability",Map.of(),a->system.environment());
         register(builder,"detect_project","Identify project technology from conventional manifest files",pathSchema(),a->detector.detect(path(a)));
         register(builder,"check_dependencies","Statically inspect Maven declared dependencies; never execute builds",pathSchema(),a->analyzer.dependencies(path(a)));
@@ -52,14 +53,38 @@ public class StdioMcpServer {
         if (!required.isEmpty()) schema.put("required", required);
         Map<String,Object> outputSchema=Map.of("type","object");
         builder.toolCall(McpSchema.Tool.builder(name,schema).description(description).outputSchema(outputSchema).build(),(exchange,request)->{
-            try { Object result=handler.call(request.arguments()==null?Map.of():request.arguments());
+            try {
+                Map<String,Object> args = request.arguments() == null ? Map.of() : request.arguments();
+                if (!McpJsonDefaults.getSchemaValidator().validate(schema, args).valid()) {
+                    return invalidArguments();
+                }
+                Object result = handler.call(args);
                 return McpSchema.CallToolResult.builder().content(List.of(McpSchema.TextContent.builder(McpJsonDefaults.getMapper().writeValueAsString(result)).build()))
                         .structuredContent(result).build();
+            } catch (SecurityException e) {
+                return name.equals("check_connectivity")
+                        ? failure("CONNECTIVITY_DENIED", "Connectivity checks are limited to loopback addresses.")
+                        : failure("WORKSPACE_DENIED", "Access is restricted to the authorized workspace.");
+            } catch (IllegalArgumentException e) {
+                return invalidArguments();
             } catch (Exception e) {
-                return McpSchema.CallToolResult.builder().isError(true).content(List.of(McpSchema.TextContent.builder("Diagnostic failed: "+WorkspacePolicy.redact(Objects.toString(e.getMessage(),"invalid input"))).build())).build();
+                return failure("DIAGNOSTIC_FAILED", "The diagnostic could not be completed.");
             }
         });
     }
+
+    private static McpSchema.CallToolResult invalidArguments() {
+        return failure("INVALID_ARGUMENT", "Check the tool arguments against the input schema.");
+    }
+
+    private static McpSchema.CallToolResult failure(String code, String message) {
+        // Exception and validator messages can include local paths or raw input.
+        return McpSchema.CallToolResult.builder().isError(true)
+                .content(List.of(McpSchema.TextContent.builder("Diagnostic failed: " + message).build()))
+                .structuredContent(Map.of("error", Map.of("code", code, "message", message)))
+                .build();
+    }
+
     private static Map<String,Object> pathSchema(){return Map.of("path",Map.of("type","string","description","Optional path relative to the authorized workspace root"));}
     private static String path(Map<String,Object>a){return Objects.toString(a.getOrDefault("path",""));}
     private static String string(Map<String,Object>a,String k){Object v=a.get(k);if(!(v instanceof String s)||s.length()>1_000_000)throw new IllegalArgumentException(k+" must be a bounded string");return s;}

@@ -63,10 +63,13 @@ public class ProjectAnalyzer {
             if (!Files.isRegularFile(yaml, LinkOption.NOFOLLOW_LINKS)) continue;
             String text = policy.readConfigurationText(yaml, 100_000);
             if (text.contains("\t")) findings.add(issue("MEDIUM", "HIGH", "INVALID_YAML_INDENTATION", "YAML configuration contains a tab character", Map.of("file", rel), "Replace YAML indentation tabs with spaces.", "Start the application and confirm configuration parsing succeeds."));
-            Matcher port = Pattern.compile("(?m)^\\s*server\\.port\\s*:\\s*([^\\s#]+)").matcher(text);
-            if (port.find() && !port.group(1).startsWith("${")) {
-                try { int n = Integer.parseInt(port.group(1)); if (n < 1 || n > 65535) findings.add(issue("MEDIUM", "HIGH", "INVALID_CONFIGURED_PORT", "Configured server.port is outside the TCP port range", Map.of("file", rel, "configuredPort", n), "Set server.port to an integer from 1 to 65535.", "Restart and confirm the application binds successfully.")); }
-                catch (NumberFormatException ex) { findings.add(issue("MEDIUM", "HIGH", "INVALID_CONFIGURED_PORT", "Configured server.port is not an integer", Map.of("file", rel), "Set server.port to an integer from 1 to 65535.", "Restart and confirm the application binds successfully.")); }
+            String portText = yamlServerPort(text);
+            if (portText != null && !portText.startsWith("${")) {
+                try {
+                    int port = Integer.parseInt(portText);
+                    if (port < 1 || port > 65535) findings.add(issue("MEDIUM", "HIGH", "INVALID_CONFIGURED_PORT", "Configured server.port is outside the TCP port range", Map.of("file", rel, "configuredPort", port), "Set server.port to an integer from 1 to 65535.", "Restart and confirm the application binds successfully."));
+                    else if (isOccupied(port)) findings.add(issue("HIGH", "HIGH", "PORT_CONFLICT", "Configured application port is occupied on loopback", Map.of("file", rel, "configuredPort", port, "portOccupied", true), "Inspect the owning process before stopping it, or choose a different server.port.", "Verify the configured port is free and restart the application."));
+                } catch (NumberFormatException ex) { findings.add(issue("MEDIUM", "HIGH", "INVALID_CONFIGURED_PORT", "Configured server.port is not an integer", Map.of("file", rel), "Set server.port to an integer from 1 to 65535.", "Restart and confirm the application binds successfully.")); }
             }
             addMissingEnvironmentFindings(text, findings, rel);
         }
@@ -98,6 +101,40 @@ public class ProjectAnalyzer {
         return Map.of("supported", true, "dependencyCount", deps.size(), "declaredDependencies", deps, "duplicateArtifactVersions", duplicates, "unresolvedVersionExpressions", unresolved,
                 "analysis", duplicates.isEmpty() ? "No conflicting resolved explicit versions found among scanned declarations" : "Conflicting explicit versions are declared for the same artifact",
                 "limitations", "Static single-POM scan; parent POMs, imported BOMs and transitive Maven mediation are not evaluated");
+    }
+
+    // Deliberately limited to top-level block mappings and direct server children.
+    // Indentation prevents unrelated port keys (including server.ssl.port) from matching.
+    private static String yamlServerPort(String text) {
+        Pattern dotted = Pattern.compile("server\\.port\\s*:\\s*([^\\s#]+)");
+        Pattern server = Pattern.compile("server\\s*:\\s*(?:#.*)?");
+        Pattern nested = Pattern.compile("port\\s*:\\s*([^\\s#]+)");
+        int rootIndent = -1, childIndent = -1;
+        boolean inServer = false;
+        for (String line : text.split("\\R")) {
+            String content = line.stripLeading();
+            if (content.isBlank() || content.startsWith("#")) continue;
+            if (content.equals("---") || content.equals("...") || content.startsWith("%")) {
+                rootIndent = -1;
+                inServer = false;
+                continue;
+            }
+            int indent = line.length() - content.length();
+            if (rootIndent < 0) rootIndent = indent;
+            if (indent == rootIndent) {
+                Matcher port = dotted.matcher(content);
+                if (port.lookingAt()) return port.group(1);
+                inServer = server.matcher(content.stripTrailing()).matches();
+                childIndent = -1;
+            } else if (inServer && indent > rootIndent) {
+                if (childIndent < 0 || indent < childIndent) childIndent = indent;
+                if (indent == childIndent) {
+                    Matcher port = nested.matcher(content);
+                    if (port.lookingAt()) return port.group(1);
+                }
+            }
+        }
+        return null;
     }
 
     private void addMissingEnvironmentFindings(String text, List<DiagnosticReport> findings, String file) {

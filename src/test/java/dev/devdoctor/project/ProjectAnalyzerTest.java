@@ -100,6 +100,62 @@ class ProjectAnalyzerTest {
         assertTrue(analyzer().configuration("").stream().anyMatch(f -> f.ruleId().equals("INVALID_CONFIGURED_PORT")));
     }
 
+    @Test void detectsNestedYamlPortsInYmlAndYamlFiles() throws Exception {
+        for (String filename : java.util.List.of("application.yml", "src/main/resources/application.yaml")) {
+            write(filename, """
+                    server: # top-level server configuration
+                      address: 127.0.0.1
+                      port: 70000 # outside TCP range
+                    """);
+            var invalid = analyzer().configuration("").stream()
+                    .filter(f -> f.ruleId().equals("INVALID_CONFIGURED_PORT")).findFirst().orElseThrow();
+            assertEquals(filename, invalid.evidence().get("file"));
+            assertEquals(70000, invalid.evidence().get("configuredPort"));
+            write(filename, "server:\n    port: not-a-port");
+            assertTrue(analyzer().configuration("").stream().anyMatch(f -> f.ruleId().equals("INVALID_CONFIGURED_PORT")));
+            Files.delete(root.resolve(filename));
+        }
+    }
+
+    @Test void detectsOccupiedNestedAndDottedYamlPorts() throws Exception {
+        try (var socket = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {
+            for (String yaml : java.util.List.of("server:\n  port: ", "server.port: ")) {
+                write("application.yaml", yaml + socket.getLocalPort());
+                var occupied = analyzer().configuration("").stream()
+                        .filter(f -> f.ruleId().equals("PORT_CONFLICT")).findFirst().orElseThrow();
+                assertEquals(socket.getLocalPort(), occupied.evidence().get("configuredPort"));
+                assertEquals("application.yaml", occupied.evidence().get("file"));
+            }
+        }
+    }
+
+    @Test void ignoresUnrelatedNestedYamlPortKeys() throws Exception {
+        write("application.yml", """
+                other:
+                  server:
+                    port: 70000
+                server:
+                  ssl:
+                    port: 70000
+                management:
+                  port: 70000
+                """);
+        assertTrue(analyzer().configuration("").isEmpty());
+    }
+
+    @Test void detectsMissingNestedYamlPortPlaceholderWithoutInvalidPortFinding() throws Exception {
+        write("application.yml", "server:\n  port: ${DEVDOC_TEST_YAML_PORT_UNSET_4F17}\n");
+        var findings = analyzer().configuration("");
+        assertEquals(1, findings.size());
+        assertEquals("MISSING_ENVIRONMENT_VARIABLE", findings.getFirst().ruleId());
+        assertEquals(java.util.List.of("DEVDOC_TEST_YAML_PORT_UNSET_4F17"), findings.getFirst().evidence().get("missingVariableNames"));
+    }
+
+    @Test void retainsDottedYamlInvalidPortDetection() throws Exception {
+        write("application.yml", "server.port: 70000");
+        assertTrue(analyzer().configuration("").stream().anyMatch(f -> f.ruleId().equals("INVALID_CONFIGURED_PORT")));
+    }
+
     @Test void rejectsProjectFileSymlinkEscape() throws Exception {
         Path outside = Files.createTempFile("outside-pom", ".xml");
         try { Files.createSymbolicLink(root.resolve("pom.xml"), outside); }

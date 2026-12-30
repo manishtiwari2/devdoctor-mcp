@@ -31,13 +31,7 @@ public class ProjectAnalyzer {
             String xml = policy.readText(pom, 300_000);
             Document doc = parseXml(xml);
             if (doc == null) findings.add(issue("HIGH", "HIGH", "MALFORMED_POM", "pom.xml is not well-formed XML", Map.of("file", "pom.xml"), "Correct the pom.xml syntax without enabling external entities.", "Validate the POM model with Maven."));
-            else {
-                String target = firstText(doc, "maven.compiler.release", "maven.compiler.source", "java.version");
-                if (target != null && target.matches("\\d{1,2}")) {
-                    int configured = Integer.parseInt(target), running = Runtime.version().feature();
-                    if (configured > running) findings.add(issue("HIGH", "CONFIRMED", "JAVA_VERSION_MISMATCH", "Project compiler target exceeds the running JDK", Map.of("configuredJava", configured, "runtimeJava", running), "Use a JDK at least as new as the configured target, or lower the target.", "Re-run compilation using the intended JDK."));
-                }
-            }
+            else checkJavaTarget(doc, findings);
         }
 
         Path props = dir.resolve("src/main/resources/application.properties");
@@ -88,7 +82,7 @@ public class ProjectAnalyzer {
             String group = childText(e, "groupId"), artifact = childText(e, "artifactId"), version = childText(e, "version");
             if (group == null || artifact == null) continue;
             String resolvedVersion = version == null ? null : resolveProperties(version, properties);
-            boolean unresolvedVersion = resolvedVersion != null && (resolvedVersion.contains("${") || resolvedVersion.contains("[REDACTED]") || resolvedVersion.equals("<version exceeds inspection limit>"));
+            boolean unresolvedVersion = resolvedVersion != null && isUnresolvedVersion(resolvedVersion);
             if (unresolvedVersion) unresolved.add(group + ":" + artifact + ":" + resolvedVersion);
             String coordinate = group + ":" + artifact + ":" + Objects.toString(resolvedVersion, "<managed-or-unspecified>");
             deps.add(coordinate);
@@ -116,17 +110,41 @@ public class ProjectAnalyzer {
     }
     private static Map<String,String> readProperties(Document doc) {
         Map<String,String> values = new HashMap<>();
-        NodeList containers = doc.getElementsByTagName("properties");
-        if (containers.getLength() == 0) return values;
-        NodeList children = containers.item(0).getChildNodes();
-        for (int i = 0; i < children.getLength(); i++) {
-            Node child = children.item(i);
-            if (child instanceof Element element) {
-                String name = element.getTagName();
-                values.put(name, WorkspacePolicy.isSensitiveKey(name) ? "[REDACTED]" : element.getTextContent().trim());
+        Element project = doc.getDocumentElement();
+        for (Node node = project.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (!(node instanceof Element container) || !container.getTagName().equals("properties")) continue;
+            NodeList children = container.getChildNodes();
+            for (int i = 0; i < children.getLength(); i++) {
+                if (children.item(i) instanceof Element element) {
+                    String name = element.getTagName();
+                    values.put(name, WorkspacePolicy.isSensitiveKey(name) ? "[REDACTED]" : element.getTextContent().trim());
+                }
             }
+            break;
         }
         return values;
+    }
+    private static void checkJavaTarget(Document doc, List<DiagnosticReport> findings) {
+        Map<String,String> properties = readProperties(doc);
+        for (String name : List.of("maven.compiler.release", "maven.compiler.source", "java.version")) {
+            String target = properties.get(name);
+            if (target == null) continue;
+            String resolved = resolveProperties(target, properties);
+            if (isUnresolvedVersion(resolved)) {
+                findings.add(issue("MEDIUM", "HIGH", "UNRESOLVED_JAVA_TARGET",
+                        "The Java compiler target could not be resolved from local POM properties",
+                        Map.of("file", "pom.xml", "property", name),
+                        "Check the target property and its references, including any inherited values.",
+                        "Compare the effective Maven compiler target with the JDK used for compilation."));
+            } else if (resolved.matches("\\d{1,2}")) {
+                int configured = Integer.parseInt(resolved), running = Runtime.version().feature();
+                if (configured > running) findings.add(issue("HIGH", "CONFIRMED", "JAVA_VERSION_MISMATCH", "Project compiler target exceeds the running JDK", Map.of("configuredJava", configured, "runtimeJava", running), "Use a JDK at least as new as the configured target, or lower the target.", "Re-run compilation using the intended JDK."));
+            }
+            return;
+        }
+    }
+    private static boolean isUnresolvedVersion(String value) {
+        return value.contains("${") || value.contains("[REDACTED]") || value.equals("<version exceeds inspection limit>");
     }
     private static String resolveProperties(String value, Map<String,String> properties) {
         if (value.length() > MAX_EXPANDED_VERSION_LENGTH) return "<version exceeds inspection limit>";
@@ -160,10 +178,6 @@ public class ProjectAnalyzer {
             });
             return builder.parse(new InputSource(new StringReader(xml)));
         } catch (Exception ex) { return null; }
-    }
-    private static String firstText(Document doc, String... names) {
-        for (String name : names) { NodeList n = doc.getElementsByTagName(name); if (n.getLength() > 0) return n.item(0).getTextContent().trim(); }
-        return null;
     }
     private static String childText(Element el, String tag) {
         NodeList n = el.getElementsByTagName(tag); return n.getLength() == 0 ? null : n.item(0).getTextContent().trim();

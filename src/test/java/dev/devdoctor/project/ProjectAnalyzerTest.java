@@ -4,6 +4,7 @@ import dev.devdoctor.security.WorkspacePolicy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.*;
+import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProjectAnalyzerTest {
@@ -21,6 +22,75 @@ class ProjectAnalyzerTest {
         var missing = findings.stream().filter(f -> f.ruleId().equals("MISSING_ENVIRONMENT_VARIABLE")).findFirst().orElseThrow();
         assertTrue(missing.evidence().toString().contains("DEVDOC_TEST_REQUIRED_UNSET_4F17"));
         assertFalse(missing.evidence().toString().contains("secret value"));
+    }
+
+    @Test void resolvesNestedCompilerReleaseBeforeComparingWithTheRunningJdk() throws Exception {
+        int running = Runtime.version().feature();
+        write("pom.xml", """
+                <project><properties>
+                  <maven.compiler.release>${java.release}</maven.compiler.release>
+                  <java.release>${jdk.major}</java.release>
+                  <jdk.major>%d</jdk.major>
+                  <java.version>17</java.version>
+                </properties></project>
+                """.formatted(running + 1));
+        var findings = analyzer().configuration("");
+        assertEquals(1, findings.size());
+        assertEquals("JAVA_VERSION_MISMATCH", findings.getFirst().ruleId());
+        assertEquals(Map.of("configuredJava", running + 1, "runtimeJava", running), findings.getFirst().evidence());
+    }
+
+    @Test void usesProjectPropertiesEvenWhenAProfileComesFirst() throws Exception {
+        write("pom.xml", """
+                <project>
+                  <profiles><profile><id>other</id>
+                    <properties><dep.version>1</dep.version></properties>
+                  </profile></profiles>
+                  <properties>
+                    <maven.compiler.release>99</maven.compiler.release>
+                    <dep.version>2</dep.version>
+                  </properties>
+                  <dependencies><dependency>
+                    <groupId>x</groupId><artifactId>y</artifactId><version>${dep.version}</version>
+                  </dependency></dependencies>
+                </project>
+                """);
+        var findings = analyzer().configuration("");
+        assertEquals(1, findings.size());
+        assertEquals("JAVA_VERSION_MISMATCH", findings.getFirst().ruleId());
+        assertEquals(java.util.List.of("x:y:2"), analyzer().dependencies("").get("declaredDependencies"));
+    }
+
+    @Test void acceptsCompatibleDirectAndInterpolatedCompilerTargets() throws Exception {
+        write("pom.xml", "<project><properties><maven.compiler.source>17</maven.compiler.source></properties></project>");
+        assertTrue(analyzer().configuration("").isEmpty());
+        write("pom.xml", """
+                <project><properties>
+                  <maven.compiler.source>${level}</maven.compiler.source>
+                  <level>%d</level>
+                  <java.version>99</java.version>
+                </properties></project>
+                """.formatted(Runtime.version().feature()));
+        assertTrue(analyzer().configuration("").isEmpty());
+    }
+
+    @Test void reportsUnresolvedCompilerTargetsWithoutEchoingPomValues() throws Exception {
+        for (String value : new String[] { "${missing}", "${loop}", "${build.password}", "${large}", "x".repeat(5000) }) {
+            write("pom.xml", """
+                    <project><properties>
+                      <java.version>%s</java.version>
+                      <loop>${loop}</loop>
+                      <build.password>99</build.password>
+                      <large>%s</large>
+                    </properties></project>
+                    """.formatted(value, "synthetic-marker".repeat(400)));
+            var findings = analyzer().configuration("");
+            assertEquals(1, findings.size());
+            assertEquals("UNRESOLVED_JAVA_TARGET", findings.getFirst().ruleId());
+            assertEquals(Map.of("file", "pom.xml", "property", "java.version"), findings.getFirst().evidence());
+            assertFalse(findings.toString().contains("synthetic-marker"));
+            assertTrue(findings.toString().length() < 1000);
+        }
     }
 
     @Test void flagsMalformedXmlAndInvalidConfiguredPort() throws Exception {

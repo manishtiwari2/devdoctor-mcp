@@ -24,6 +24,12 @@ python3 scripts/mcp-smoke-test.py  # MCP protocol test; use "python" on Windows
 
 CI runs the same checks on every pull request.
 
+### Checking diagnostic results
+
+The Java tests and the packaged MCP smoke test share [golden results](src/test/resources/golden-diagnostics.json). The smoke test checks all eight cases, including missing environment variables in an isolated child process. Both checks substitute the running JDK version and a reserved loopback port, and omit timestamps and elapsed time.
+
+If a diagnostic changes intentionally, review the affected rule, evidence and advice before updating its expected result. Use only synthetic input. Never copy real environment values or private logs into a fixture.
+
 ## Rules for code
 
 1. Keep the core deterministic and read-only. Never add `sh -c`, unbounded file reads, arbitrary URL fetches or automatic project execution.

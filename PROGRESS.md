@@ -21,11 +21,12 @@
 - [x] Manually tested MCP initialize, tools/list and successful tools/call for all 10 tools over STDIO JSON-RPC after schema updates and elapsed-time reporting changes; no non-JSON stdout detected.
 
 ## Incomplete / not production-ready
-- [ ] Coverage now exceeds the target at 84.9%, but with modest margin; entrypoint/MCP transport branches remain uncovered. Keep broadening the suite so ordinary changes do not make the threshold brittle.
+- [ ] Cover the remaining entrypoint and MCP transport branches. The in-process STDIO test brings local JaCoCo line coverage to 365/395 (92.4%) on Java 21.
 - [ ] Full collectors remain incomplete: installed runtime inventory, required process ownership attribution for ports, richer Windows/macOS/Linux-specific probes, and process performance sampling.
 - [ ] Maven analysis is static only; it does not calculate effective POM, parent/BOM properties, or transitive mediation. Gradle/Node/Python/Docker are detected but not substantively analyzed.
 - [ ] Log rules remain a starter signature set; full Spring/Maven signature coverage and database failure subtype analysis remain incomplete. Deepest `Caused by` evidence is extracted and secret-redacted. A deterministic port-conflict rule now requires config + actual bind + log evidence to mark the combined diagnosis CONFIRMED; other root-cause rules still need corroboration.
-- [ ] A black-box JSON-RPC smoke test is automated in CI and manually passed locally; MCP Inspector and a named desktop client have not been tested. Error responses remain text-first and do not always supply structuredContent; a JUnit in-process transport integration test is not yet implemented.
+- [x] The in-process JUnit STDIO test covers initialization, tool discovery and both successful and invalid calls to `analyze_logs`. It checks text and structured responses alongside the packaged JSON-RPC smoke test in CI.
+- [ ] Verify the server with MCP Inspector and a named desktop client.
 - [ ] The requested 8 fixture categories are present, and representative Java mismatch, malformed POM, missing dependencies, Maven duplicate version, invalid port, missing variable, port occupation and database/connectivity cases can be demonstrated. End-to-end golden result tests are still incomplete.
 - [x] The Docker build and container STDIO smoke job passed in hosted CI. Docker only inspects mounted/container-visible files and container resources, not the host.
 - [ ] No benchmark of latency/false positives/false negatives, parallel orchestration or cache exists. Hosted CI has validated Ubuntu, Windows, and macOS.

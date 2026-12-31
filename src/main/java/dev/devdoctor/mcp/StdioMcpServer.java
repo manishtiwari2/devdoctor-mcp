@@ -18,12 +18,16 @@ import org.springframework.stereotype.Component;
 public class StdioMcpServer {
     private final ProjectDetector detector; private final ProjectAnalyzer analyzer; private final SystemDiagnostics system;
     private final LogAnalyzer logs; private final WorkspacePolicy policy; private final RootCauseEngine rootCauses;
-    private McpSyncServer server;
     public StdioMcpServer(ProjectDetector detector, ProjectAnalyzer analyzer, SystemDiagnostics system, LogAnalyzer logs, WorkspacePolicy policy, RootCauseEngine rootCauses) {
         this.detector=detector;this.analyzer=analyzer;this.system=system;this.logs=logs;this.policy=policy;this.rootCauses=rootCauses;
     }
     public void run() {
-        var transport = new StdioServerTransportProvider(McpJsonDefaults.getMapper());
+        var server = start(new StdioServerTransportProvider(McpJsonDefaults.getMapper()));
+        Runtime.getRuntime().addShutdownHook(new Thread(server::close));
+        // The SDK owns the STDIO worker threads and releases them when stdin closes.
+    }
+
+    McpSyncServer start(StdioServerTransportProvider transport) {
         // Run the SDK schema check in register so failures use the same envelope as handler errors.
         var builder = McpServer.sync(transport).validateToolInputs(false).serverInfo("devdoctor-mcp","0.1.0").capabilities(McpSchema.ServerCapabilities.builder().tools(true).build());
         register(builder,"check_environment","Inspect OS, JVM, memory, disk, Maven and Git availability",Map.of(),a->system.environment());
@@ -37,9 +41,7 @@ public class StdioMcpServer {
         register(builder,"diagnose_project","Aggregate project/configuration evidence and optionally corroborate findings with supplied logs",diagnoseSchema,a->{long started=System.nanoTime();String p=path(a);Object project=detector.detect(p);List<DiagnosticReport> findings=analyzer.configuration(p);List<DiagnosticReport> logFindings=a.containsKey("log")?logs.analyze(string(a,"log")):List.of();Object deps=analyzer.dependencies(p);return Map.of("project",project,"configurationFindings",findings,"logFindings",logFindings,"rootCauses",rootCauses.diagnose(findings,logFindings),"dependencies",deps,"durationMs",java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started),"timestamp",java.time.Instant.now().toString());});
         register(builder,"recommend_fix","Return evidence-based recommendations from supplied log evidence",Map.of("log",Map.of("type","string","maxLength",1000000)),a->Map.of("findings",logs.analyze(string(a,"log"))));
         register(builder,"verify_fix","Repeat project configuration checks to see whether prior findings persist",pathSchema(),a->{var f=analyzer.configuration(path(a));return Map.of("resolved",f.isEmpty(),"remainingFindings",f);});
-        server=builder.build();
-        Runtime.getRuntime().addShutdownHook(new Thread(()->{if(server!=null)server.close();}));
-        // The SDK owns the STDIO worker threads and releases them when stdin closes.
+        return builder.build();
     }
     private interface Handler { Object call(Map<String,Object> args) throws Exception; }
     private void register(McpServer.SyncSpecification<?> builder,String name,String description,Map<String,Object> properties,Handler handler) {

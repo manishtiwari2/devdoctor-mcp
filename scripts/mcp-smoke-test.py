@@ -21,11 +21,56 @@ EXPECTED = {
 }
 
 
+def check_golden(request, runtime, occupied_project, port):
+    expected = json.loads((ROOT / "src/test/resources/golden-diagnostics.json").read_text(encoding="utf-8"))
+    expected["java-mismatch"]["findings"][0]["evidence"]["runtimeJava"] = runtime
+    expected["port-conflict"]["findings"][0]["evidence"]["configuredPort"] = port
+    for fixture, snapshot in expected.items():
+        path = f"examples/broken/{fixture}"
+        if fixture in {"missing-dependency", "database-failure"}:
+            name = "analyze_logs"
+            args = {"log": (ROOT / path / "error.log").read_text(encoding="utf-8")}
+        elif fixture == "dependency-conflict":
+            name, args = "check_dependencies", {"path": path}
+        else:
+            name = "check_configuration"
+            args = {"path": occupied_project if fixture == "port-conflict" else path}
+        result = request("tools/call", {"name": name, "arguments": args})
+        assert not result.get("isError"), f"{fixture}: {name} failed"
+        actual = result["structuredContent"]
+        assert json.loads(result["content"][0]["text"]) == actual, f"{fixture}: text and structured output differ"
+        for finding in actual.get("findings", []):
+            del finding["timestamp"], finding["durationMs"]
+        compare_fields(snapshot, actual, fixture)
+        print(f"PASS golden {fixture}")
+
+
+def compare_fields(expected, actual, path):
+    """Identify the first changed field without printing potentially sensitive values."""
+    if type(expected) is not type(actual):
+        raise AssertionError(f"{path}: expected {type(expected).__name__}, got {type(actual).__name__}")
+    if isinstance(expected, dict):
+        if expected.keys() != actual.keys():
+            raise AssertionError(f"{path}: changed fields {sorted(expected.keys() ^ actual.keys())}")
+        for key, value in expected.items():
+            compare_fields(value, actual[key], f"{path}.{key}")
+    elif isinstance(expected, list):
+        if len(expected) != len(actual):
+            raise AssertionError(f"{path}: expected {len(expected)} entries, got {len(actual)}")
+        for index, value in enumerate(expected):
+            compare_fields(value, actual[index], f"{path}[{index}]")
+    elif expected != actual:
+        raise AssertionError(f"{path}: expected {expected!r}")
+
+
 def main():
     if not JAR.is_file():
         raise SystemExit(f"Executable JAR missing: {JAR}; run ./mvnw package first")
     env = os.environ.copy()
     env["DEVDOC_WORKSPACE"] = str(ROOT)
+    # Only the child process needs the missing-env fixture's variables to be absent.
+    env.pop("DATABASE_URL", None)
+    env.pop("DATABASE_USER", None)
     if os.environ.get("DEVDOC_SMOKE_DOCKER") == "1":
         # The corroboration test opens a host loopback listener, so the Linux CI container shares that network.
         command = ["docker", "run", "--rm", "-i", "--network", "host", "-v", f"{ROOT}:/workspace", "-e", "DEVDOC_WORKSPACE=/workspace", "devdoctor-mcp:ci"]
@@ -116,6 +161,8 @@ def main():
             assert result.get("isError") is not True, f"{name} failed: {result}"
             assert isinstance(result.get("structuredContent"), dict), f"{name} omitted object structuredContent"
             assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
+            if name == "check_environment":
+                runtime = int(result["structuredContent"]["jvm"].split(".")[0])
             print(f"PASS tool call {name}")
 
         failures = [
@@ -147,6 +194,7 @@ def main():
             resources = project / "src" / "main" / "resources"; resources.mkdir(parents=True)
             (resources / "application.properties").write_text(f"server.port={port}\n")
             relative = os.path.relpath(project, ROOT)
+            check_golden(request, runtime, relative, port)
             result = request("tools/call", {"name": "diagnose_project", "arguments": {
                 "path": relative, "log": "java.net.BindException: Address already in use"}})
             causes = result.get("structuredContent", {}).get("rootCauses", [])

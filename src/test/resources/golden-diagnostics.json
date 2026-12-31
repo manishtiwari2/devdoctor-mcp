@@ -1,0 +1,171 @@
+{
+  "database-failure": {
+    "findings": [
+      {
+        "confidence": "LOW",
+        "evidence": {
+          "context": "org.springframework.jdbc.CannotGetJdbcConnectionException: Failed to obtain JDBC Connection: Communications link failure ",
+          "matchedText": "Communications link failure"
+        },
+        "incompleteChecks": [],
+        "recommendations": [
+          "Inspect the earliest and deepest causal exception; verify the related runtime, dependency, service, or configuration before changing anything."
+        ],
+        "rootCause": "Logs indicate a database connection problem; credentials, network, service state, and configuration are not distinguished by this signature",
+        "ruleId": "DATABASE_CONNECTION",
+        "severity": "HIGH",
+        "status": "ISSUE_DETECTED",
+        "verificationSteps": [
+          "Repeat the failing operation and confirm the same signature no longer appears."
+        ]
+      }
+    ]
+  },
+  "dependency-conflict": {
+    "analysis": "Conflicting explicit versions are declared for the same artifact",
+    "declaredDependencies": [
+      "org.example:demo:1.0",
+      "org.example:demo:2.0"
+    ],
+    "dependencyCount": 2,
+    "duplicateArtifactVersions": [
+      "org.example:demo versions=[1.0, 2.0]"
+    ],
+    "limitations": "Static single-POM scan; parent POMs, imported BOMs and transitive Maven mediation are not evaluated",
+    "supported": true,
+    "unresolvedVersionExpressions": []
+  },
+  "invalid-config": {
+    "findings": [
+      {
+        "confidence": "HIGH",
+        "evidence": {
+          "file": "src/main/resources/application.properties"
+        },
+        "incompleteChecks": [],
+        "recommendations": [
+          "Set server.port to an integer from 1 to 65535."
+        ],
+        "rootCause": "Configured server.port is not an integer",
+        "ruleId": "INVALID_CONFIGURED_PORT",
+        "severity": "MEDIUM",
+        "status": "ISSUE_DETECTED",
+        "verificationSteps": [
+          "Restart and confirm the application binds successfully."
+        ]
+      }
+    ]
+  },
+  "java-mismatch": {
+    "findings": [
+      {
+        "confidence": "CONFIRMED",
+        "evidence": {
+          "configuredJava": 99,
+          "runtimeJava": "<jdk>"
+        },
+        "incompleteChecks": [],
+        "recommendations": [
+          "Use a JDK at least as new as the configured target, or lower the target."
+        ],
+        "rootCause": "Project compiler target exceeds the running JDK",
+        "ruleId": "JAVA_VERSION_MISMATCH",
+        "severity": "HIGH",
+        "status": "ISSUE_DETECTED",
+        "verificationSteps": [
+          "Re-run compilation using the intended JDK."
+        ]
+      }
+    ]
+  },
+  "malformed-config": {
+    "findings": [
+      {
+        "confidence": "HIGH",
+        "evidence": {
+          "file": "pom.xml"
+        },
+        "incompleteChecks": [],
+        "recommendations": [
+          "Correct the pom.xml syntax without enabling external entities."
+        ],
+        "rootCause": "pom.xml is not well-formed XML",
+        "ruleId": "MALFORMED_POM",
+        "severity": "HIGH",
+        "status": "ISSUE_DETECTED",
+        "verificationSteps": [
+          "Validate the POM model with Maven."
+        ]
+      }
+    ]
+  },
+  "missing-dependency": {
+    "findings": [
+      {
+        "confidence": "HIGH",
+        "evidence": {
+          "context": "java.lang.NoClassDefFoundError: org/example/NotOnClasspath ",
+          "matchedText": "NoClassDefFoundError"
+        },
+        "incompleteChecks": [],
+        "recommendations": [
+          "Inspect the earliest and deepest causal exception; verify the related runtime, dependency, service, or configuration before changing anything."
+        ],
+        "rootCause": "A required class is absent from the runtime classpath; the missing artifact or packaging cause is not yet confirmed",
+        "ruleId": "MISSING_DEPENDENCY",
+        "severity": "HIGH",
+        "status": "ISSUE_DETECTED",
+        "verificationSteps": [
+          "Repeat the failing operation and confirm the same signature no longer appears."
+        ]
+      }
+    ]
+  },
+  "missing-env": {
+    "findings": [
+      {
+        "confidence": "HIGH",
+        "evidence": {
+          "file": "src/main/resources/application.properties",
+          "missingVariableNames": [
+            "DATABASE_URL",
+            "DATABASE_USER"
+          ]
+        },
+        "incompleteChecks": [],
+        "recommendations": [
+          "Set the required variable names in the application environment; DevDoctor does not inspect or disclose values."
+        ],
+        "rootCause": "Configuration references environment variables that are not set",
+        "ruleId": "MISSING_ENVIRONMENT_VARIABLE",
+        "severity": "MEDIUM",
+        "status": "ISSUE_DETECTED",
+        "verificationSteps": [
+          "Re-run the check after supplying the required variables."
+        ]
+      }
+    ]
+  },
+  "port-conflict": {
+    "findings": [
+      {
+        "confidence": "HIGH",
+        "evidence": {
+          "configuredPort": "<port>",
+          "portOccupied": true
+        },
+        "incompleteChecks": [],
+        "recommendations": [
+          "Inspect the owning process before stopping it, or choose a different server.port."
+        ],
+        "rootCause": "Configured application port is occupied on loopback",
+        "ruleId": "PORT_CONFLICT",
+        "severity": "HIGH",
+        "status": "ISSUE_DETECTED",
+        "verificationSteps": [
+          "Verify the configured port is free and restart the application."
+        ]
+      }
+    ]
+  }
+}
